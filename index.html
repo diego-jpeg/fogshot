@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Fogshot</title>
+<style>
+  :root {
+    --bg: #dde2e4;
+    --panel: #eceff0;
+    --ink: #1c2429;
+    --muted: #5a666d;
+    --line: #b9c2c7;
+    --tile-l: #f2f4f4;
+    --tile-d: #cdd5d9;
+    --obs: #35424b;
+    --frame: #2a343b;
+    --p1: #0d7a78;
+    --p2: #c4432a;
+    --amber: #b7791f;
+    --focus: #1c2429;
+    --board: min(90vw, 560px);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171a;
+      --panel: #1b2226;
+      --ink: #e5eaec;
+      --muted: #93a0a7;
+      --line: #354047;
+      --tile-l: #2b353b;
+      --tile-d: #222b30;
+      --obs: #6b7c86;
+      --frame: #0a0d0f;
+      --p1: #45c1ba;
+      --p2: #f2805f;
+      --amber: #e0a526;
+      --focus: #e5eaec;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .hidden { display: none !important; }
+
+  header { max-width: 1000px; margin: 0 auto; padding: 22px 20px 4px; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: 1.7rem; letter-spacing: .02em; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: .92rem; }
+
+  .btn {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .btn.danger:hover:not(:disabled) { border-color: var(--p2); color: var(--p2); }
+
+  /* ---------- lobby ---------- */
+  .lobby { max-width: 520px; margin: 24px auto; padding: 0 20px; }
+  .lobby p { line-height: 1.5; margin: 0 0 20px; color: var(--muted); }
+  .lobby .field > span { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+  .seg { display: flex; gap: 8px; margin-bottom: 18px; }
+  .seg .btn { flex: 1; }
+  .seg .btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+  .lobby .btn.primary { width: 100%; padding: 13px; }
+  .err { color: var(--p2); margin-top: 14px; }
+
+  details.rules { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-top: 20px; background: var(--panel); }
+  details.rules summary { cursor: pointer; font-weight: 600; }
+  details.rules ul { margin: 10px 0 2px; padding-left: 1.1em; line-height: 1.5; font-size: .92rem; }
+  details.rules li { margin-bottom: 6px; }
+
+  /* ---------- game ---------- */
+  .game { max-width: 1000px; margin: 8px auto 40px; padding: 0 20px; display: grid; grid-template-columns: auto minmax(280px, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 880px) { .game { grid-template-columns: 1fr; justify-items: center; } .side { width: var(--board); } }
+
+  .boardcol { width: calc(var(--board) + 6px); }
+  .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px; font-size: .92rem; }
+  .bar .who { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .dot.p1 { background: var(--p1); } .dot.p2 { background: var(--p2); }
+  .bar .online { color: var(--muted); font-size: .82rem; }
+
+  .boardwrap { position: relative; width: var(--board); aspect-ratio: 1; border: 3px solid var(--frame); box-sizing: content-box; border-radius: 6px; overflow: hidden; }
+  .grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); user-select: none; -webkit-user-select: none; }
+  .tile { position: relative; display: flex; align-items: center; justify-content: center; }
+  .tile.l { background: var(--tile-l); }
+  .tile.d { background: var(--tile-d); }
+  .tile.obs { background: var(--obs); box-shadow: inset 0 0 0 3px rgba(255,255,255,.07), inset 0 -7px 0 rgba(0,0,0,.2); }
+  .tile.sp1::before, .tile.sp2::before { content: ""; position: absolute; inset: 15%; border: 2px dashed; border-radius: 50%; opacity: .55; }
+  .tile.sp1::before { border-color: var(--p1); }
+  .tile.sp2::before { border-color: var(--p2); }
+  .tile.target { cursor: pointer; }
+  .tile.target::after { content: ""; position: absolute; width: 24%; height: 24%; border-radius: 50%; background: var(--ink); opacity: .28; }
+  .tile.target:hover { box-shadow: inset 0 0 0 4px var(--ink); }
+  .tile.markable { cursor: pointer; }
+  .tile.ray { cursor: pointer; }
+  .coord { position: absolute; font-size: .62rem; font-weight: 600; color: var(--muted); pointer-events: none; }
+  .coord.f { right: 4px; bottom: 2px; }
+  .coord.r { left: 4px; top: 2px; }
+  .tile.obs .coord { color: rgba(255,255,255,.55); }
+  .mark { position: absolute; top: 3px; right: 3px; width: 1.4em; height: 1.4em; border-radius: 50%; font-size: .78rem; font-weight: 700; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .mark.m1 { background: var(--amber); color: #1f1602; }
+  .mark.m2 { border: 1.5px solid var(--muted); color: var(--muted); }
+
+  .piece { position: relative; z-index: 1; pointer-events: none; font-size: calc(var(--board) / 8 * .78); line-height: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "DejaVu Sans", sans-serif; -webkit-text-stroke: 1.3px var(--frame); paint-order: stroke fill; }
+  .piece.p1 { color: var(--p1); }
+  .piece.p2 { color: var(--p2); }
+  .piece.ghost { opacity: .45; }
+  .piece.ghost small { position: absolute; bottom: -2px; left: 50%; transform: translateX(-50%); font-family: var(--sans); font-size: .22em; font-weight: 700; -webkit-text-stroke: 0; color: var(--ink); background: var(--panel); border-radius: 4px; padding: 0 .35em; opacity: 1; white-space: nowrap; }
+
+  svg.overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+  svg.overlay text { font-family: var(--sans); font-weight: 700; font-size: .26px; text-anchor: middle; }
+  .beam-anim { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sweep .5s ease-out forwards; }
+  @keyframes sweep { to { stroke-dashoffset: 0; } }
+  @media (prefers-reduced-motion: reduce) { .beam-anim { animation: none; stroke-dashoffset: 0; } }
+
+  .caption { color: var(--muted); font-size: .82rem; padding: 6px 2px 0; min-height: 1.6em; }
+
+  /* ---------- side panel ---------- */
+  .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .status { font-family: var(--serif); font-size: 1.35rem; line-height: 1.25; }
+  .status small { display: block; font-family: var(--sans); font-size: .85rem; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .invite { border: 1px solid var(--ink); border-radius: 8px; padding: 12px; background: var(--panel); }
+  .invite p { margin: 0 0 8px; font-size: .9rem; }
+  .invite code { display: block; word-break: break-all; font-size: .8rem; padding: 8px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; user-select: all; }
+  .modes { display: flex; gap: 6px; }
+  .modes .btn { flex: 1; padding: 9px 6px; }
+  .modes .btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+  .hint { margin: 0; font-size: .85rem; color: var(--muted); line-height: 1.4; min-height: 2.4em; }
+  .shootpanel { display: flex; align-items: center; gap: 16px; }
+  .compass { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 5px; }
+  .compass .btn { padding: 0; font-size: 1.25rem; line-height: 1; }
+  .compass .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .compass .mid { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+  .compass .mid.p1 { color: var(--p1); } .compass .mid.p2 { color: var(--p2); }
+  .shootpanel .btn.primary { flex: 1; padding: 14px; }
+  .stayrow .btn { width: 100%; }
+
+  .log { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); max-height: 260px; overflow-y: auto; }
+  .log:empty::before { content: "The turn log will appear here."; display: block; padding: 12px; color: var(--muted); font-size: .9rem; }
+  .row { display: grid; grid-template-columns: 2.4em 1fr; gap: 8px; align-items: start; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; cursor: pointer; font-size: .9rem; line-height: 1.35; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: rgba(127,140,148,.12); }
+  .row[aria-pressed="true"] { background: rgba(127,140,148,.24); }
+  .row .rd { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row .tag { font-weight: 700; }
+  .row .tag.p1 { color: var(--p1); } .row .tag.p2 { color: var(--p2); }
+  .row .seen { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: .78rem; font-weight: 600; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--p2); color: #fff; padding: 10px 16px; border-radius: 6px; font-size: .9rem; z-index: 20; max-width: 90vw; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fogshot</h1>
+  <p>One piece each. You can't see your opponent. Find them before they find you.</p>
+</header>
+
+<!-- Lobby -->
+<main id="lobby" class="lobby hidden">
+  <div class="field">
+    <span>You play as</span>
+    <div class="seg" id="seatSeg">
+      <button type="button" class="btn" data-v="1" aria-pressed="false">Player 1 (moves first)</button>
+      <button type="button" class="btn" data-v="r" aria-pressed="true">Random</button>
+      <button type="button" class="btn" data-v="2" aria-pressed="false">Player 2</button>
+    </div>
+  </div>
+  <button class="btn primary" id="createBtn" type="button">Create game</button>
+  <div class="err hidden" id="lobbyErr"></div>
+
+  <details class="rules" open>
+    <summary>How to play</summary>
+    <ul>
+      <li>Each player has one piece on an 8×8 board. Your opponent's piece is invisible to you.</li>
+      <li>On your turn, choose one: <b>move</b> to an adjacent tile (diagonals count), <b>shoot</b> a beam in one of 8 directions, or <b>stay still</b>.</li>
+      <li>A beam travels until it reaches the board edge, an obstacle or a piece. If it reaches your opponent, you win.</li>
+      <li>Shooting reveals your position. So does staying still for 2 turns in a row. Revealed positions are written in the turn log for both players.</li>
+      <li>If you try to move onto your opponent's tile, you stay where you are and lose the turn, and you both learn you are next to each other.</li>
+      <li>Mark tiles you are suspicious about, or have ruled out. Marks are private to you.</li>
+    </ul>
+  </details>
+</main>
+
+<!-- Game -->
+<main id="game" class="game hidden">
+  <section class="boardcol">
+    <div class="bar" id="topBar"><span class="who"><i class="dot"></i><span id="topName">Opponent</span></span><span class="online" id="topOnline"></span></div>
+    <div class="boardwrap" id="boardWrap">
+      <div class="grid" id="grid"></div>
+      <svg class="overlay" id="overlay" viewBox="0 0 8 8" aria-hidden="true"></svg>
+    </div>
+    <div class="caption" id="caption"></div>
+    <div class="bar" id="botBar"><span class="who"><i class="dot"></i><span id="botName">You</span></span><span class="online" id="roundTag"></span></div>
+  </section>
+
+  <aside class="side">
+    <div class="status" id="status" aria-live="polite"></div>
+
+    <div class="invite hidden" id="invite">
+      <p>Send this link to your opponent.</p>
+      <code id="inviteUrl"></code>
+      <button class="btn" id="copyBtn" type="button">Copy link</button>
+    </div>
+
+    <div class="modes" role="group" aria-label="Mode">
+      <button class="btn" type="button" data-mode="move" aria-pressed="true">Move</button>
+      <button class="btn" type="button" data-mode="shoot" aria-pressed="false">Shoot</button>
+      <button class="btn" type="button" data-mode="mark" aria-pressed="false">Mark tiles</button>
+    </div>
+    <p class="hint" id="hint"></p>
+
+    <div class="shootpanel hidden" id="shootPanel">
+      <div class="compass" id="compass"></div>
+      <button class="btn primary" id="fireBtn" type="button">Fire</button>
+    </div>
+
+    <div class="stayrow"><button class="btn" id="stayBtn" type="button">Stay still</button></div>
+
+    <div class="log" id="log"></div>
+
+    <div class="actions">
+      <button class="btn danger" id="resignBtn" type="button">Resign</button>
+      <button class="btn primary hidden" id="rematchBtn" type="button">Rematch</button>
+      <button class="btn hidden" id="newBtn" type="button">New game</button>
+    </div>
+
+    <details class="rules">
+      <summary>Rules</summary>
+      <ul>
+        <li>Move to an adjacent tile, shoot in one of 8 directions, or stay still.</li>
+        <li>Shooting, or staying still 2 turns in a row, reveals your position in the log.</li>
+        <li>A beam stops at the edge, an obstacle or a piece. Hit your opponent to win.</li>
+        <li>Right-click a tile, or use Mark tiles, to cycle: suspect, ruled out, clear.</li>
+      </ul>
+    </details>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const FILES = 'ABCDEFGH';
+  const DIRS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  const DNAME = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const ARROW = ['\u2191', '\u2197', '\u2192', '\u2198', '\u2193', '\u2199', '\u2190', '\u2196'];
+  const PIECE = '\u265A\uFE0E';
+  const sq = ([x, y]) => FILES[x] + (y + 1);
+
+  let ws = null;
+  let roomId = new URLSearchParams(location.search).get('g');
+  let state = null;
+  let mode = 'move';
+  let shootDir = null;
+  let selLog = null;      // log index the player clicked on, or null for "latest turns"
+  let marks = {};
+  let markKey = null;
+  let animatedUpTo = -1;
+  let seatChoice = 'r';
+  let pendingCreate = false;
+  let wantReconnect = true;
+
+  /* ---------- storage ---------- */
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  /* ---------- connection ---------- */
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}`);
+    ws.onopen = () => {
+      if (pendingCreate) {
+        pendingCreate = false;
+        ws.send(JSON.stringify({ type: 'create', player: seatChoice === 'r' ? null : Number(seatChoice) }));
+      } else if (roomId) {
+        ws.send(JSON.stringify({ type: 'join', room: roomId, token: store.get('fogshot:' + roomId) }));
+      }
+    };
+    ws.onmessage = (e) => handle(JSON.parse(e.data));
+    ws.onclose = (e) => {
+      if (e.code === 4000) { toast('This game was opened in another tab.'); wantReconnect = false; return; }
+      if (wantReconnect && roomId) setTimeout(connect, 1500);
+    };
+  }
+
+  function handle(m) {
+    if (m.type === 'joined') {
+      roomId = m.room;
+      store.set('fogshot:' + m.room, m.token);
+      history.replaceState(null, '', '?g=' + m.room);
+      show('game');
+    } else if (m.type === 'state') {
+      const prev = state;
+      state = m;
+      const key = `fogshot-marks:${m.room}:${m.game}`;
+      if (key !== markKey) {
+        markKey = key;
+        try { marks = JSON.parse(store.get(key) || '{}'); } catch { marks = {}; }
+        animatedUpTo = m.log.length - 1;
+        shootDir = null; selLog = null; mode = 'move';
+      } else if (prev && m.log.length > prev.log.length) {
+        selLog = null; shootDir = null;
+        if (mode === 'shoot') mode = 'move';
+      }
+      render();
+    } else if (m.type === 'error') {
+      if (m.code === 'no_room' || m.code === 'full') {
+        wantReconnect = false;
+        roomId = null;
+        history.replaceState(null, '', location.pathname);
+        show('lobby');
+        $('lobbyErr').textContent = m.message;
+        $('lobbyErr').classList.remove('hidden');
+      } else toast(m.message);
+    }
+  }
+  const act = (type, extra) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type, ...extra })); };
+
+  function show(which) {
+    $('lobby').classList.toggle('hidden', which !== 'lobby');
+    $('game').classList.toggle('hidden', which !== 'game');
+  }
+  let toastTimer;
+  function toast(text) {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = text;
+    document.body.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 3200);
+  }
+
+  /* ---------- geometry helpers ---------- */
+  const flipped = () => state.you === 2;               // each player sees themselves at the bottom
+  const toScreen = ([x, y]) => (flipped() ? [7 - x, y] : [x, 7 - y]); // -> [col, row]
+  const center = (p) => { const [c, r] = toScreen(p); return [c + 0.5, r + 0.5]; };
+  const screenVec = ([dx, dy]) => (flipped() ? [-dx, dy] : [dx, -dy]);
+  const obstacleSet = () => new Set(state.map.obstacles.map(([x, y]) => x + ',' + y));
+  const color = (p) => (p === 1 ? 'var(--p1)' : 'var(--p2)');
+
+  function localTrace(from, d) {
+    const obs = obstacleSet();
+    const path = [];
+    let [x, y] = from;
+    for (;;) {
+      x += DIRS[d][0]; y += DIRS[d][1];
+      if (x < 0 || y < 0 || x > 7 || y > 7 || obs.has(x + ',' + y)) break;
+      path.push([x, y]);
+    }
+    return path;
+  }
+
+  function beamSvg(start, d, path, hit, col, kind, anim) {
+    let out = '';
+    for (const p of path) {
+      const [c, r] = toScreen(p);
+      out += `<rect x="${c}" y="${r}" width="1" height="1" fill="${col}" opacity="${kind === 'preview' ? 0.13 : 0.2}"/>`;
+    }
+    const [sx, sy] = center(start);
+    const [vx, vy] = screenVec(DIRS[d]);
+    let ex, ey;
+    if (path.length) {
+      const [lx, ly] = center(path[path.length - 1]);
+      if (hit) { ex = lx; ey = ly; } else { ex = lx + vx * 0.5; ey = ly + vy * 0.5; }
+    } else { ex = sx + vx * 0.5; ey = sy + vy * 0.5; }
+    const dash = kind === 'preview' ? ' stroke-dasharray=".16 .13"' : '';
+    out += `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width=".28" opacity=".2" stroke-linecap="round"/>`;
+    out += `<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width=".09" stroke-linecap="round"${dash}${anim ? ' class="beam-anim" pathLength="1"' : ''}/>`;
+    return out;
+  }
+
+  function ringSvg(p, col, label) {
+    const [cx, cy] = center(p);
+    return `<circle cx="${cx}" cy="${cy}" r=".4" fill="none" stroke="${col}" stroke-width=".07" stroke-dasharray=".14 .1"/>` +
+      (label ? `<text x="${cx}" y="${cy - 0.46}" fill="${col}">${label}</text>` : '');
+  }
+
+  /* ---------- rendering ---------- */
+  function focusIndexes() {
+    const n = state.log.length;
+    if (selLog != null && selLog < n) return [selLog];
+    return [n - 2, n - 1].filter((i) => i >= 0);
+  }
+
+  function entryText(e) {
+    const mine = e.player === state.you;
+    switch (e.action) {
+      case 'move': return mine ? `moved to ${sq(e.at)}` : 'moved';
+      case 'stay': return mine ? `stayed still at ${sq(e.at)}` : 'stayed still';
+      case 'blocked': return mine ? `tried to move to ${sq(e.bumpedAt)}, but your opponent is there` : 'tried to move onto a tile, but was blocked';
+      case 'shoot': return `shot ${DNAME[e.dir]}` + (e.hit ? ', hit' : ', missed');
+      default: return '';
+    }
+  }
+
+  function render() {
+    const s = state;
+    if (!s) return;
+    const me = s.you, opp = me === 1 ? 2 : 1;
+    const obs = obstacleSet();
+    const myTurn = s.phase === 'playing' && s.turn === me;
+    const over = s.phase === 'over';
+    const moveSet = new Set(s.moves.map(([x, y]) => x + ',' + y));
+    const focus = focusIndexes();
+
+    // opponent's last revealed position
+    let lastSeen = null;
+    for (let i = s.log.length - 1; i >= 0; i--) {
+      if (s.log[i].player === opp && s.log[i].revealed) { lastSeen = { pos: s.log[i].revealed, round: s.log[i].round }; break; }
+    }
+
+    // ----- tiles
+    const grid = $('grid');
+    grid.textContent = '';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const x = flipped() ? 7 - c : c;
+        const y = flipped() ? r : 7 - r;
+        const key = x + ',' + y;
+        const t = document.createElement('div');
+        t.className = 'tile ' + ((x + y) % 2 === 0 ? 'd' : 'l');
+        t.dataset.x = x; t.dataset.y = y;
+        if (obs.has(key)) t.classList.add('obs');
+        if (x === s.map.spawns[1][0] && y === s.map.spawns[1][1]) t.classList.add('sp1');
+        if (x === s.map.spawns[2][0] && y === s.map.spawns[2][1]) t.classList.add('sp2');
+        if (mode === 'move' && myTurn && moveSet.has(key)) t.classList.add('target');
+        if (mode === 'mark' && !obs.has(key)) t.classList.add('markable');
+        if (mode === 'shoot' && myTurn) t.classList.add('ray');
+        if (c === 0) t.insertAdjacentHTML('beforeend', `<span class="coord r">${y + 1}</span>`);
+        if (r === 7) t.insertAdjacentHTML('beforeend', `<span class="coord f">${FILES[x]}</span>`);
+        if (marks[key]) t.insertAdjacentHTML('beforeend', `<span class="mark m${marks[key]}">${marks[key] === 1 ? '?' : '\u00D7'}</span>`);
+
+        const here = (pos) => pos && pos[0] === x && pos[1] === y;
+        if (over && s.final) {
+          if (here(s.final[1])) t.insertAdjacentHTML('beforeend', `<span class="piece p1">${PIECE}</span>`);
+          if (here(s.final[2])) t.insertAdjacentHTML('beforeend', `<span class="piece p2">${PIECE}</span>`);
+        } else {
+          if (here(s.me.pos)) t.insertAdjacentHTML('beforeend', `<span class="piece p${me}">${PIECE}</span>`);
+          else if (lastSeen && here(lastSeen.pos)) t.insertAdjacentHTML('beforeend', `<span class="piece ghost p${opp}">${PIECE}<small>seen R${lastSeen.round}</small></span>`);
+        }
+        grid.appendChild(t);
+      }
+    }
+
+    // ----- overlay (beams, reveal rings, shoot preview)
+    let svg = '';
+    const animateFrom = animatedUpTo;
+    for (const i of focus) {
+      const e = s.log[i];
+      const col = color(e.player);
+      if (e.action === 'shoot') svg += beamSvg(e.revealed, e.dir, e.path, e.hit, col, 'shot', e.n > animateFrom);
+      if (e.player === opp && e.revealed) svg += ringSvg(e.revealed, col, 'R' + e.round);
+      if (e.player === me && e.action === 'blocked') svg += ringSvg(e.bumpedAt, color(opp), '!');
+    }
+    if (mode === 'shoot' && myTurn && shootDir != null) {
+      svg += beamSvg(s.me.pos, shootDir, localTrace(s.me.pos, shootDir), false, color(me), 'preview', false);
+    }
+    $('overlay').innerHTML = svg;
+    animatedUpTo = s.log.length - 1;
+
+    // ----- bars, status
+    $('topBar').querySelector('.dot').className = 'dot p' + opp;
+    $('botBar').querySelector('.dot').className = 'dot p' + me;
+    $('topName').textContent = `Opponent (Player ${opp})`;
+    $('botName').textContent = `You (Player ${me})`;
+    $('topOnline').textContent = s.opponentSeated ? (s.opponentOnline ? 'online' : 'disconnected') : '';
+    $('roundTag').textContent = s.phase === 'playing' ? `Round ${s.round}` : '';
+
+    let line = '', sub = '';
+    if (s.phase === 'waiting') { line = 'Waiting for your opponent to join'; sub = 'Send them the link below.'; }
+    else if (over) {
+      line = s.winner === me ? 'You win' : 'You lose';
+      sub = s.reason === 'hit'
+        ? (s.winner === me ? 'Your beam hit your opponent.' : 'You were hit by a beam.')
+        : (s.winner === me ? 'Your opponent resigned.' : 'You resigned.');
+      sub += ' Both pieces are now shown on the board.';
+    } else if (myTurn) {
+      line = 'Your turn';
+      sub = s.me.still >= 1 ? 'You stayed still last turn. Staying still again will reveal your position.' : 'Move, shoot, or stay still.';
+    } else { line = "Opponent's turn"; sub = 'Waiting for their move.'; }
+    if (s.opponentSeated && !s.opponentOnline && !over) sub += ' Your opponent is disconnected.';
+    const st = $('status');
+    st.textContent = line;
+    if (sub) { const sm = document.createElement('small'); sm.textContent = sub; st.appendChild(sm); }
+
+    $('invite').classList.toggle('hidden', s.opponentSeated);
+    if (!s.opponentSeated) $('inviteUrl').textContent = location.origin + '/?g=' + s.room;
+
+    // ----- controls
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    const hints = {
+      move: myTurn ? 'Click a highlighted tile to move there.' : 'Wait for your turn to move.',
+      shoot: myTurn ? 'Choose a direction, then fire. Firing reveals your position.' : 'Wait for your turn to shoot.',
+      mark: 'Click a tile to cycle: suspect, ruled out, clear. Marks are private.',
+    };
+    $('hint').textContent = hints[mode];
+
+    const showShoot = mode === 'shoot' && !over && s.phase === 'playing';
+    $('shootPanel').classList.toggle('hidden', !showShoot);
+    if (showShoot) buildCompass(myTurn);
+    $('fireBtn').disabled = !(myTurn && shootDir != null);
+    $('fireBtn').textContent = shootDir != null ? `Fire ${DNAME[shootDir]}` : 'Fire';
+
+    $('stayBtn').classList.toggle('hidden', over || s.phase === 'waiting');
+    $('stayBtn').disabled = !myTurn;
+    $('resignBtn').classList.toggle('hidden', over || s.phase !== 'playing');
+    $('rematchBtn').classList.toggle('hidden', !over);
+    $('newBtn').classList.toggle('hidden', !over);
+    $('rematchBtn').disabled = s.rematchVote;
+    $('rematchBtn').textContent = s.rematchVote ? 'Waiting for opponent' : s.rematchOpp ? 'Accept rematch' : 'Rematch';
+
+    // ----- caption
+    $('caption').textContent = s.log.length === 0 ? '' : selLog != null
+      ? `Showing round ${s.log[selLog].round}. Click the row again to go back to the latest turns.`
+      : 'Showing the latest turns. Click a row in the log to see an earlier one.';
+
+    // ----- log (newest first)
+    const log = $('log');
+    log.textContent = '';
+    for (let i = s.log.length - 1; i >= 0; i--) {
+      const e = s.log[i];
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'row';
+      row.dataset.i = i;
+      row.setAttribute('aria-pressed', String(selLog === i));
+      const mine = e.player === me;
+      const rd = document.createElement('span'); rd.className = 'rd'; rd.textContent = 'R' + e.round;
+      const body = document.createElement('span');
+      const tag = document.createElement('span'); tag.className = 'tag p' + e.player; tag.textContent = mine ? 'You' : 'Opponent';
+      body.append(tag, ' ' + entryText(e));
+      if (e.revealed) {
+        const seen = document.createElement('span');
+        seen.className = 'seen';
+        seen.textContent = mine ? `revealed at ${sq(e.revealed)}` : `seen at ${sq(e.revealed)}`;
+        body.append(' ', seen);
+      }
+      row.append(rd, body);
+      log.appendChild(row);
+    }
+  }
+
+  function buildCompass(myTurn) {
+    const box = $('compass');
+    box.textContent = '';
+    // visual order, top row to bottom row, as seen on screen
+    const order = [7, 0, 1, 6, null, 2, 5, 4, 3];
+    const flip = flipped();
+    for (const d of order) {
+      if (d == null) {
+        const mid = document.createElement('div');
+        mid.className = 'mid p' + state.you;
+        mid.textContent = PIECE;
+        box.appendChild(mid);
+        continue;
+      }
+      // when the board is rotated, a screen-up arrow means world-south, so remap
+      const world = flip ? (d + 4) % 8 : d;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.dataset.dir = world;
+      b.textContent = ARROW[d];
+      b.setAttribute('aria-label', 'Shoot ' + DNAME[world]);
+      b.setAttribute('aria-pressed', String(shootDir === world));
+      b.disabled = !myTurn;
+      box.appendChild(b);
+    }
+  }
+
+  /* ---------- interaction ---------- */
+  function cycleMark(x, y) {
+    const key = x + ',' + y;
+    if (state.map.obstacles.some(([ox, oy]) => ox === x && oy === y)) return;
+    const next = ((marks[key] || 0) + 1) % 3;
+    if (next === 0) delete marks[key]; else marks[key] = next;
+    store.set(markKey, JSON.stringify(marks));
+    render();
+  }
+
+  $('grid').addEventListener('click', (e) => {
+    const t = e.target.closest('.tile');
+    if (!t || !state) return;
+    const x = Number(t.dataset.x), y = Number(t.dataset.y);
+    const myTurn = state.phase === 'playing' && state.turn === state.you;
+    if (mode === 'mark') return cycleMark(x, y);
+    if (!myTurn) return;
+    if (mode === 'move') {
+      if (state.moves.some(([mx, my]) => mx === x && my === y)) act('move', { x, y });
+    } else if (mode === 'shoot') {
+      const dx = x - state.me.pos[0], dy = y - state.me.pos[1];
+      if ((dx || dy) && (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy))) {
+        const vec = [Math.sign(dx), Math.sign(dy)];
+        shootDir = DIRS.findIndex(([a, b]) => a === vec[0] && b === vec[1]);
+        render();
+      }
+    }
+  });
+  $('grid').addEventListener('contextmenu', (e) => {
+    const t = e.target.closest('.tile');
+    if (!t || !state) return;
+    e.preventDefault();
+    cycleMark(Number(t.dataset.x), Number(t.dataset.y));
+  });
+
+  document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+    mode = b.dataset.mode;
+    if (mode !== 'shoot') shootDir = null;
+    render();
+  }));
+  $('compass').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-dir]');
+    if (!b || b.disabled) return;
+    const d = Number(b.dataset.dir);
+    shootDir = shootDir === d ? null : d;
+    render();
+  });
+  $('fireBtn').onclick = () => {
+    if (shootDir == null) return;
+    act('shoot', { dir: shootDir });
+    shootDir = null; mode = 'move';
+  };
+  $('stayBtn').onclick = () => act('stay');
+  $('log').addEventListener('click', (e) => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    const i = Number(row.dataset.i);
+    selLog = selLog === i ? null : i;
+    render();
+  });
+  $('resignBtn').onclick = () => { if (confirm('Resign this game?')) act('resign'); };
+  $('rematchBtn').onclick = () => act('rematch');
+  $('newBtn').onclick = () => {
+    wantReconnect = false;
+    if (ws) ws.close();
+    roomId = null; state = null; markKey = null;
+    history.replaceState(null, '', location.pathname);
+    show('lobby');
+  };
+  $('copyBtn').onclick = async () => {
+    const b = $('copyBtn');
+    try { await navigator.clipboard.writeText($('inviteUrl').textContent); b.textContent = 'Link copied'; }
+    catch {
+      const range = document.createRange(); range.selectNodeContents($('inviteUrl'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      b.textContent = 'Press copy on the selected link';
+    }
+    setTimeout(() => (b.textContent = 'Copy link'), 1800);
+  };
+
+  // lobby
+  $('seatSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    seatChoice = b.dataset.v;
+    $('seatSeg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  $('createBtn').onclick = () => {
+    $('lobbyErr').classList.add('hidden');
+    pendingCreate = true;
+    wantReconnect = true;
+    if (ws && ws.readyState <= 1) { ws.onclose = null; ws.close(); }
+    connect();
+  };
+
+  /* ---------- start ---------- */
+  if (roomId) { show('game'); connect(); } else show('lobby');
+})();
+</script>
+</body>
+</html>

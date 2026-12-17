@@ -1,0 +1,11 @@
+{
+  "name": "fogshot",
+  "version": "1.0.0",
+  "description": "Fogshot: a hidden-position strategy game for two players",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "license": "MIT",
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
