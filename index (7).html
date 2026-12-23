@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Blindshot</title>
+<style>
+  :root {
+    --bg: #dde2e4;
+    --panel: #eceff0;
+    --ink: #1c2429;
+    --muted: #5a666d;
+    --line: #b9c2c7;
+    --tile-l: #f2f4f4;
+    --tile-d: #cdd5d9;
+    --obs: #35424b;
+    --frame: #2a343b;
+    --p1: #0d7a78;
+    --p2: #c4432a;
+    --amber: #b7791f;
+    --focus: #1c2429;
+    --board: calc(128px * var(--px, 4));   /* 8 tiles x 16 art pixels x whole-number scale */
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12171a;
+      --panel: #1b2226;
+      --ink: #e5eaec;
+      --muted: #93a0a7;
+      --line: #354047;
+      --tile-l: #2b353b;
+      --tile-d: #222b30;
+      --obs: #6b7c86;
+      --frame: #0a0d0f;
+      --p1: #45c1ba;
+      --p2: #f2805f;
+      --amber: #e0a526;
+      --focus: #e5eaec;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--sans);
+    min-height: 100vh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  button { font: inherit; color: inherit; }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+  .hidden { display: none !important; }
+
+  header { max-width: 1000px; margin: 0 auto; padding: 22px 20px 4px; }
+  h1 { font-family: var(--serif); font-weight: 600; font-size: 1.7rem; letter-spacing: .02em; margin: 0; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: .92rem; }
+
+  .btn {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 10px 14px;
+    cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--muted); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 600; }
+  .btn.danger:hover:not(:disabled) { border-color: var(--p2); color: var(--p2); }
+
+  /* ---------- lobby ---------- */
+  .lobby { max-width: 520px; margin: 24px auto; padding: 0 20px; }
+  .lobby p { line-height: 1.5; margin: 0 0 20px; color: var(--muted); }
+  .lobby .field > span { display: block; font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+  .seg { display: flex; gap: 8px; margin-bottom: 18px; }
+  .seg .btn { flex: 1; }
+  .seg .btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+  .lobby .btn.primary { width: 100%; padding: 13px; }
+  .err { color: var(--p2); margin-top: 14px; }
+
+  details.rules { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin-top: 20px; background: var(--panel); }
+  details.rules summary { cursor: pointer; font-weight: 600; }
+  details.rules ul { margin: 10px 0 2px; padding-left: 1.1em; line-height: 1.5; font-size: .92rem; }
+  details.rules li { margin-bottom: 6px; }
+
+  /* ---------- game ---------- */
+  .game { max-width: 1000px; margin: 8px auto 40px; padding: 0 20px; display: grid; grid-template-columns: auto minmax(280px, 1fr); gap: 24px; align-items: start; }
+  @media (max-width: 920px) { .game { grid-template-columns: 1fr; justify-items: center; } .side { width: var(--board); } }
+
+  .boardcol { width: calc(var(--board) + 8px + 22px); }
+  .bar { display: flex; justify-content: space-between; align-items: center; padding: 6px 2px 6px 24px; font-size: .92rem; }
+  .bar .who { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; }
+  .dot.p1 { background: var(--p1); } .dot.p2 { background: var(--p2); }
+  .bar .online { color: var(--muted); font-size: .82rem; }
+
+  /* the board: solid black, 8x8 tiles of exactly 16x16 art pixels each */
+  .frame { display: grid; grid-template-columns: 22px auto; }
+  .ranks { display: flex; flex-direction: column; padding-top: 4px; }
+  .ranks span { height: calc(16px * var(--px, 4)); display: flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 600; color: var(--muted); }
+  .files { display: flex; padding-left: 4px; grid-column: 2; }
+  .files span { width: calc(16px * var(--px, 4)); text-align: center; padding-top: 3px; font-size: .72rem; font-weight: 600; color: var(--muted); }
+  .boardwrap { position: relative; width: var(--board); height: var(--board); background: #000; border: 4px solid var(--frame); box-sizing: content-box; overflow: hidden; }
+  .grid { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, calc(16px * var(--px, 4))); grid-template-rows: repeat(8, calc(16px * var(--px, 4))); user-select: none; -webkit-user-select: none; }
+  .tile { position: relative; display: flex; align-items: center; justify-content: center; }
+  .tile.art { background-image: var(--woods); background-repeat: no-repeat; background-size: calc(16px * var(--px, 4)) calc(16px * var(--px, 4)); image-rendering: crisp-edges; image-rendering: pixelated; }
+  .tile.target { cursor: pointer; }
+  .tile.target::after { content: ""; position: absolute; inset: 0; background: rgba(243, 239, 194, .3); }
+  .tile.target:hover::after { background: rgba(243, 239, 194, .55); }
+  .tile.sq::before { content: ""; position: absolute; inset: 0; background: var(--sq); }   /* bump / aim squares, colour set per tile */
+  .proj { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; }          /* the shot: a 2x2 art-pixel square */
+  .tile.markable { cursor: pointer; }
+  .tile.ray { cursor: pointer; }
+  .tile.blue { background: #83cced; }                      /* indestructible: blocks tanks, shots fly through */
+  .tank.mk { opacity: .5; z-index: 1; }                    /* a marked tile: a see-through white tank */
+
+
+
+  /* ---------- tank sprites (16x16 pixel art, scaled by whole numbers) ---------- */
+  .tank { position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; width: calc(16px * var(--px, 4)); height: calc(16px * var(--px, 4)); }
+  .tank.slide { transition: transform .32s steps(16, end); }
+  .tank.ghost { opacity: .55; }
+  .tank.dead { filter: grayscale(1) brightness(.75); }
+  .tank.icon { position: relative; z-index: auto; transform: none; }
+  .spr { position: absolute; inset: 0; background-repeat: no-repeat; image-rendering: crisp-edges; image-rendering: pixelated; }
+  .spr.tracks { background-size: calc(64px * var(--px, 4)) calc(16px * var(--px, 4)); }
+  .spr.turret { background-size: calc(16px * var(--px, 4)) calc(320px * var(--px, 4)); }
+
+  .match { font-size: .85rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); min-height: 1.2em; }
+  .caption { color: var(--muted); font-size: .82rem; padding: 6px 2px 0 24px; min-height: 1.6em; }
+
+  /* ---------- side panel ---------- */
+  .side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .status { font-family: var(--serif); font-size: 1.35rem; line-height: 1.25; }
+  .status small { display: block; font-family: var(--sans); font-size: .85rem; color: var(--muted); margin-top: 4px; line-height: 1.4; }
+  .invite { border: 1px solid var(--ink); border-radius: 8px; padding: 12px; background: var(--panel); }
+  .invite p { margin: 0 0 8px; font-size: .9rem; }
+  .invite code { display: block; word-break: break-all; font-size: .8rem; padding: 8px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; user-select: all; }
+  .modes { display: flex; gap: 6px; }
+  .modes .btn { flex: 1; padding: 9px 6px; }
+  .modes .btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+  .hint { margin: 0; font-size: .85rem; color: var(--muted); line-height: 1.4; min-height: 2.4em; }
+  .shootpanel { display: flex; align-items: center; gap: 16px; }
+  .compass { display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 46px); gap: 5px; }
+  .compass .btn { padding: 0; font-size: 1.25rem; line-height: 1; }
+  .compass .btn[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  .compass .mid { display: flex; align-items: center; justify-content: center; font-size: 1.5rem; }
+  .compass .mid.p1 { color: var(--p1); } .compass .mid.p2 { color: var(--p2); }
+  .shootpanel .btn.primary { flex: 1; padding: 14px; }
+  .stayrow .btn { width: 100%; }
+
+  .log { border: 1px solid var(--line); border-radius: 8px; background: var(--panel); max-height: 260px; overflow-y: auto; }
+  .log:empty::before { content: "The turn log will appear here."; display: block; padding: 12px; color: var(--muted); font-size: .9rem; }
+  .row { display: grid; grid-template-columns: 2.4em 1fr; gap: 8px; align-items: start; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 8px 12px; cursor: pointer; font-size: .9rem; line-height: 1.35; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: rgba(127,140,148,.12); }
+  .row[aria-pressed="true"] { background: rgba(127,140,148,.24); }
+  .row .rd { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .row .tag { font-weight: 700; }
+  .row .tag.p1 { color: var(--p1); } .row .tag.p2 { color: var(--p2); }
+  .row .seen { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 4px; background: var(--ink); color: var(--bg); font-size: .78rem; font-weight: 600; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .toast { position: fixed; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--p2); color: #fff; padding: 10px 16px; border-radius: 6px; font-size: .9rem; z-index: 20; max-width: 90vw; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Blindshot</h1>
+  <p>One piece each. You can't see your opponent. Find them before they find you.</p>
+</header>
+
+<!-- Lobby -->
+<main id="lobby" class="lobby hidden">
+  <div class="field">
+    <span>You play as</span>
+    <div class="seg" id="seatSeg">
+      <button type="button" class="btn" data-v="1" aria-pressed="false">Player 1 (starts round 1)</button>
+      <button type="button" class="btn" data-v="r" aria-pressed="true">Random</button>
+      <button type="button" class="btn" data-v="2" aria-pressed="false">Player 2</button>
+    </div>
+  </div>
+  <button class="btn primary" id="createBtn" type="button">Create game</button>
+  <div class="err hidden" id="lobbyErr"></div>
+
+  <details class="rules" open>
+    <summary>How to play</summary>
+    <ul>
+      <li>Each player has one tank on an 8×8 board. Your opponent's tank is invisible to you.</li>
+      <li>On your turn, choose one: <b>move</b> to an adjacent tile (diagonals count), <b>shoot</b> in one of 8 directions, or <b>stay still</b>.</li>
+      <li>A shot flies until it reaches the board edge, a tree or a tank. If it reaches your opponent, you win the round.</li>
+      <li><b>Green trees</b> can be destroyed: a shot stops at the first tree and cuts it down. <b>Blue tiles</b> cannot be destroyed and block tanks, but shots fly straight through them.</li>
+      <li>Shooting reveals your position. So does staying still for 2 turns in a row. A revealed tank is only shown for one turn, and the position stays in the turn log.</li>
+      <li>If you try to move onto your opponent's tile, you stay where you are and lose the turn, and you both learn you are next to each other.</li>
+      <li>A match is 3 rounds on 3 different maps. The player who lost a round starts the next one. After round 3, whoever won more rounds wins.</li>
+      <li>Mark tiles where you suspect the enemy is. Marks are private to you.</li>
+    </ul>
+  </details>
+</main>
+
+<!-- Game -->
+<main id="game" class="game hidden">
+  <section class="boardcol">
+    <div class="bar" id="topBar"><span class="who"><i class="dot"></i><span id="topName">Opponent</span></span><span class="online" id="topOnline"></span></div>
+    <div class="frame">
+      <div class="ranks" id="ranks"></div>
+      <div class="boardwrap" id="boardWrap">
+        <div class="grid" id="grid"></div>
+      </div>
+      <div class="files" id="files"></div>
+    </div>
+    <div class="caption" id="caption"></div>
+    <div class="bar" id="botBar"><span class="who"><i class="dot"></i><span id="botName">You</span></span><span class="online" id="roundTag"></span></div>
+  </section>
+
+  <aside class="side">
+    <div class="match" id="match"></div>
+    <div class="status" id="status" aria-live="polite"></div>
+
+    <div class="invite hidden" id="invite">
+      <p>Send this link to your opponent.</p>
+      <code id="inviteUrl"></code>
+      <button class="btn" id="copyBtn" type="button">Copy link</button>
+    </div>
+
+    <div class="modes" role="group" aria-label="Mode">
+      <button class="btn" type="button" data-mode="move" aria-pressed="true">Move</button>
+      <button class="btn" type="button" data-mode="shoot" aria-pressed="false">Shoot</button>
+      <button class="btn" type="button" data-mode="mark" aria-pressed="false">Mark tiles</button>
+    </div>
+    <p class="hint" id="hint"></p>
+
+    <div class="shootpanel hidden" id="shootPanel">
+      <div class="compass" id="compass"></div>
+      <button class="btn primary" id="fireBtn" type="button">Fire</button>
+    </div>
+
+    <div class="stayrow"><button class="btn" id="stayBtn" type="button">Stay still</button></div>
+
+    <div class="log" id="log"></div>
+
+    <div class="actions">
+      <button class="btn danger" id="resignBtn" type="button">Resign</button>
+      <button class="btn primary hidden" id="nextBtn" type="button">Next round</button>
+      <button class="btn primary hidden" id="rematchBtn" type="button">Rematch</button>
+      <button class="btn hidden" id="newBtn" type="button">New game</button>
+    </div>
+
+    <details class="rules">
+      <summary>Rules</summary>
+      <ul>
+        <li>Move to an adjacent tile, shoot in one of 8 directions, or stay still.</li>
+        <li>Shooting, or staying still 2 turns in a row, reveals your position for one turn.</li>
+        <li>Shots destroy green trees, fly through blue tiles, and stop at tanks. Hit the enemy to win the round.</li>
+        <li>3 rounds, 3 maps. The loser of a round starts the next one. Most rounds won wins.</li>
+        <li>Right-click a tile, or use Mark tiles, to mark or unmark a suspected enemy position.</li>
+      </ul>
+    </details>
+  </aside>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const FILES = 'ABCDEFGH';
+  const DIRS = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+  const DNAME = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const ARROW = ['\u2191', '\u2197', '\u2192', '\u2198', '\u2193', '\u2199', '\u2190', '\u2196'];
+  const WOODS = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAdElEQVR42mNgIAEot9n8RxdjYqAQMJFqO7ormIhxJsUuQDcUmc9EyJm4XAQTJ+iCu1VHGPGJMxFyJiEXMOLy292qI4zEBCgjPr/icj6GAfhsghmyIEkXriZh3mVGqrmAiZiAwmsAIUWkpkySAYofcQUUPgAAj9JAPD7qU7cAAAAASUVORK5CYII=';
+  const SHEET = {"tracks": {"1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAYAAACm53kpAAAAvElEQVR42u2UvQrDIBSFj6WbEMEtb9als6PPkjFzlrxZt0IDnW8nw0VqoqYdgvcDCeI53h+jgCAIgiAIraIAQBtLNeb363l6/1UbS9041LXPeQKAM/svzV+B2t/nn6ROdHH+534FAP080eL8agzCvXl8B0v83Tjgcbuv8XMKjQsL/iNvgAqTkk148oHQxNIH7FtsvsZJ6eIGxrnxHDd1/TyRNpb2vqmicrxxEiEuH6n9UzptLPGxlV+Orik+MQenkWJosDgAAAAASUVORK5CYII=", "2": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAYAAACm53kpAAAAwElEQVR42u2UPQ6DMAyFX7pmiJS1O+IM3IAbcMTegBv0DIidtVKHzu5kZFkNJaEdUPxJEYrwi5+dH8AwDMMwjFpxAOBDpBLx6/k4vd75EGnu26LuNeMEADiz/lL9FSg9Pv8ktaO847/UOwBYho6acVqF+mil5voO5ujnvsX1dl/z7ylUF8b6Q28AT3IWkeYZbmLuA/Ypt/wnScXpBmpv0uNm3DJ05EOkb99UUXu02gTnlSO1firOh0hybPnbE1cVby4DqLCHQ5sOAAAAAElFTkSuQmCC", "3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAQCAYAAACm53kpAAAArklEQVR42u2USwrDMAxER9064ODc/4gpKaRrdaUgRJXabrsI1oMQjDXWSP4AQRAEQRCMCgFAyoV7xM/H/fJ6Srnwvq1d3ZvmBQBwZf1t+CvQe3z+ibejsuO/1BMAMDNP83II7dHyxvYOtuj3bQURHflrCrWFif6rN0AGLYto84I0sfUBe5dbz2m8ONtA6017PI1jZk658Ke/V1SN1pqQvBpvfS8u5cL6O/NXEzcULyfnxByr4KPqAAAAAElFTkSuQmCC"}, "turret": {"1": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAFACAYAAAC1CvwiAAABvklEQVR42u2bwY6DIBBAxXhrYpPe+oUc+RaPnnvp15lo4tk9sUFWKIPsurXv3VrLBE3nMUNpVb09KnThcr0t7ut5HJR/fR4H1YQGt323flObVcC276pKm0UlDQ4waVPVe59BI/nwpE0FcFLEPrAeiCZTzAfWAzZIk+qDkCPwAcCR9YHrhKz6wHUCPgCgX6BfgE/icr0tflKJBt+fj+X+fESD1If5IKtf2ApSS+qDrWex+xnUfFkBI8VzwR0YC4IPAE5TYFAf4AOgX8AH+AD+GyrHE26G1tLBbd+tNuqbVB/YjMz2gbsRN2nzLRjRfqIN4opFnM6+lfABgLA+CCWUyAdt3/3YoMcHAEcUGH5xkV0fuCmdVR/gAwD6BfoFgNP0C1vbgUrqg5fZ+OfnE0UBtnY1k7Tu35brxKQZzOOgXKm6M0m+BT9IsZWJVMIH+OBIHxTtGwHwQSEfJGdh6CdkRSoDPqA+oF+A9/TBp55HmrTJ/w9T6rGy6GB7sC0W5Pe2RHfdAuCDoj5ws1HsA3viYevUw8scCGVj0gxiC6ZoMS2SjbtOygI+OFF9kLK8lxfKyZZ3hIIP6BfoF+gXZHwBLzxdzYbLNtUAAAAASUVORK5CYII=", "2": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAFACAYAAAC1CvwiAAABuUlEQVR42u2bMY6DMBAAMaJLESmPQLzhfsAP7qd8BaW/FomCmqtWcnw27DokXGCmSkKwbJQd78KmKD4elzpwud5m//00Di48Po2Dc6mT723z8Fnd9Q/v721T1F3/dwaxk1PUXV+Uz16DyvLlcBkAB8LsA/HA4gBLPhAPyCCV1gcpR+ADgD3zA98JWfmB7wR8AEC9QL0AZ+Jyvc1hUKm3NomJe9sUS4OUu/kgq16IDVJa8oPYtXj6GpT8WAEjrRsp5QZ8AHDIBIP8AB8A9QI+wAfw33A5kvEjtLSeLJIRKq0PJCJDKosPYm4w3U+UQXyxmMM5tBI+ADDmB6mAMvlAnikszgAfALwhwQiTi+z8wA/prPwAHwBQL1AvABymXojdDjT3I61G49v7E00DxO5qqrQeLst3omoG0zi4sMlTZqJeQjjIZjsToYQP8MGePti0bgTAB3v5IHz26ghlwAfkB9QL8Jk+OGs/Ut31q/9hcjk5gSrifr6/Zmlsk9cvceJrlgD4YFMf+NFo9oF0PMS6HlYjMRWNqhksBY06ydosGjWdsgBnyA802/v2QjnY9o5Q8AH1AvUC9YKNX1X4V7kEdOXqAAAAAElFTkSuQmCC", "3": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAFACAYAAAC1CvwiAAABo0lEQVR42u2bXbNDMBBAxXhjhuH//0SGGZ715eZOmisfm6he5pynFpuWdo9doihuj3KtqNt+N99vy6Ts9dsyKeUKXufxbVnTDW/v13n8s+w3OJa67fcy9xhUko0PvzLAMxD7QHvAO+pRStdtv+vl9uBiH5gD4AOAb9YHQSf4fBB0Qmx9oAfABwD0C/QLcCP0uTA5+Kg2tvlsLiT/9131QXKwb5DsY1DyZwWM5M8FM1CsNXwAcMcCg/oAHwD9Aj7AB/DfUCmJpl8H7/rFSKaK+SSNfYlQ7IMoN4R8YAeL09k+cPgAIGAkX8omzz+IqhPwAcAFBcZRcZFUH5h9ROUKDt1vxAcA9Av0CwCP6BeiDeSbn5hdH9jbX3s9cZ3HIukysb1bpw4SvQvbMqmjSu3aMxPgA3zQ5z2C4UrlU/pGAHzwLR/YAyhSGfAB9QH9AtzTB6Lf/EHzkZpuOGdeVvKk75iHQj93STRrFwAfnOoDMxfEPmi6oVjn0f0k5Q+VL1gH+gYpJYVU8oHMmuxKKgP1QdzpPVsoTz+9IxR8QL9Av0C/IOMF7m1XuCXo9goAAAAASUVORK5CYII="}};
+  const sq = ([x, y]) => FILES[x] + (y + 1);
+
+  let ws = null;
+  let roomId = new URLSearchParams(location.search).get('g');
+  let state = null;
+  let mode = 'move';
+  let shootDir = null;
+  let selLog = null;      // log index the player clicked on, or null for "latest turns"
+  let marks = {};
+  let markKey = null;
+  let animatedUpTo = -1;
+  const holdTrees = new Set();   // trees that are about to be destroyed: drawn until the shot arrives
+  let seatChoice = 'r';
+  let pendingCreate = false;
+  let wantReconnect = true;
+
+  /* ---------- storage ---------- */
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  /* ---------- connection ---------- */
+  function connect() {
+    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    ws = new WebSocket(`${proto}://${location.host}`);
+    ws.onopen = () => {
+      if (pendingCreate) {
+        pendingCreate = false;
+        ws.send(JSON.stringify({ type: 'create', player: seatChoice === 'r' ? null : Number(seatChoice) }));
+      } else if (roomId) {
+        ws.send(JSON.stringify({ type: 'join', room: roomId, token: store.get('blindshot:' + roomId) }));
+      }
+    };
+    ws.onmessage = (e) => handle(JSON.parse(e.data));
+    ws.onclose = (e) => {
+      if (e.code === 4000) { toast('This game was opened in another tab.'); wantReconnect = false; return; }
+      if (wantReconnect && roomId) setTimeout(connect, 1500);
+    };
+  }
+
+  function handle(m) {
+    if (m.type === 'joined') {
+      roomId = m.room;
+      store.set('blindshot:' + m.room, m.token);
+      history.replaceState(null, '', '?g=' + m.room);
+      show('game');
+    } else if (m.type === 'state') {
+      const prev = state;
+      state = m;
+      const key = `blindshot-marks:${m.room}:${m.game}:${m.round}`;   // a new round (new map) starts with a clean slate
+      if (key !== markKey) {
+        markKey = key;
+        holdTrees.clear();
+        try { marks = JSON.parse(store.get(key) || '{}'); } catch { marks = {}; }
+        animatedUpTo = m.log.length - 1;
+        shootDir = null; selLog = null; mode = 'move';
+        resetTanks();
+      } else if (prev && m.log.length > prev.log.length) {
+        selLog = null; shootDir = null;
+        if (mode === 'shoot') mode = 'move';
+      }
+      render();
+    } else if (m.type === 'error') {
+      if (m.code === 'no_room' || m.code === 'full') {
+        wantReconnect = false;
+        roomId = null;
+        history.replaceState(null, '', location.pathname);
+        show('lobby');
+        $('lobbyErr').textContent = m.message;
+        $('lobbyErr').classList.remove('hidden');
+      } else toast(m.message);
+    }
+  }
+  const act = (type, extra) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type, ...extra })); };
+
+  function show(which) {
+    $('lobby').classList.toggle('hidden', which !== 'lobby');
+    $('game').classList.toggle('hidden', which !== 'game');
+  }
+  let toastTimer;
+  function toast(text) {
+    document.querySelectorAll('.toast').forEach((t) => t.remove());
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = text;
+    document.body.appendChild(el);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.remove(), 3200);
+  }
+
+  /* ---------- layout: whole-number pixel scale ---------- */
+  document.documentElement.style.setProperty('--woods', `url(${WOODS})`);
+  let boardPx = 4;
+  function layout() {
+    const avail = Math.min(window.innerWidth - 40 - 28, 640);   // page padding, label column
+    boardPx = Math.max(1, Math.min(4, Math.floor(avail / 128)));
+    document.documentElement.style.setProperty('--px', boardPx);
+  }
+  layout();
+
+  /* ---------- geometry helpers ---------- */
+  const flipped = () => state.you === 2;               // each player sees themselves at the bottom
+  const toScreen = ([x, y]) => (flipped() ? [7 - x, y] : [x, 7 - y]); // -> [col, row]
+  const screenVec = ([dx, dy]) => (flipped() ? [-dx, dy] : [dx, -dy]);
+  const greenSet = () => new Set(state.map.green.map(([x, y]) => x + ',' + y));   // trees: destructible
+  const blueSet = () => new Set(state.map.blue.map(([x, y]) => x + ',' + y));     // blue tiles: shots pass through
+  const color = (p) => (p === 1 ? '#19a8a3' : '#e5583a');   // brighter than the page theme: the board is black
+
+  function localTrace(from, d) {
+    const obs = greenSet();                    // a shot stops at the first tree and flies through blue tiles
+    const path = [];
+    let [x, y] = from;
+    for (;;) {
+      x += DIRS[d][0]; y += DIRS[d][1];
+      if (x < 0 || y < 0 || x > 7 || y > 7 || obs.has(x + ',' + y)) break;
+      path.push([x, y]);
+    }
+    return path;
+  }
+
+  /* ---------- rendering ---------- */
+  function focusIndexes() {
+    const n = state.log.length;
+    if (selLog != null && selLog < n) return [selLog];
+    return [n - 2, n - 1].filter((i) => i >= 0);
+  }
+
+  function entryText(e) {
+    const mine = e.player === state.you;
+    switch (e.action) {
+      case 'move': return mine ? `moved to ${sq(e.at)}` : 'moved';
+      case 'stay': return mine ? `stayed still at ${sq(e.at)}` : 'stayed still';
+      case 'blocked': return mine ? `tried to move to ${sq(e.bumpedAt)}, but your opponent is there` : 'tried to move onto a tile, but was blocked';
+      case 'shoot': return `shot ${DNAME[e.dir]}` + (e.hit ? ', hit' : e.destroyed ? `, destroyed the tree at ${sq(e.destroyed)}` : ', missed');
+      default: return '';
+    }
+  }
+
+
+  /* ---------- tank sprites ---------- */
+  // screen direction (0 = up, clockwise) -> which turret strip, and whether to mirror it
+  const AIM = [['up', 0], ['upright', 0], ['right', 0], ['downright', 0], ['down', 0], ['downright', 1], ['right', 1], ['upright', 1]];
+  // turret frames per strip, in recoil order: rest, barrel back, barrel returning, rest
+  const FIRE_SEQ = { right: [0, 1, 2, 3], up: [4, 5, 6, 7], upright: [8, 9, 10, 11], downright: [12, 14, 13, 15], down: [16, 17, 18, 19] };
+  const HORIZ = [0, 1, 1, 1, 0, -1, -1, -1];   // screen direction -> left/right component
+  const TRACK_MS = 80, LOOP_TICKS = 4, FIRE_MS = 70;   // a move lasts one full track loop = 320 ms
+  const reduceMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const screenIdx = (d) => (state.you === 2 ? (d + 4) % 8 : d);   // world direction -> screen direction
+
+  function makeTank(parent) {
+    const el = document.createElement('div');
+    el.className = 'tank hidden';
+    el.innerHTML = '<div class="spr tracks"></div><div class="spr turret"></div>';
+    parent.appendChild(el);
+    return { el, tracks: el.children[0], turret: el.children[1], team: 0, aim: 0, faceLeft: false, vert: true, track: 0, fire: 0, px: 4, placed: false, sig: '', trackTimer: null, fireTimer: null };
+  }
+  const tanks = { me: makeTank($('boardWrap')), opp: makeTank($('boardWrap')) };
+
+  function drawTank(t) {
+    if (!t.team) return;
+    const [set, mirror] = AIM[t.aim];
+    const frame = FIRE_SEQ[set][t.fire];
+    t.el.style.setProperty('--px', t.px);
+    t.tracks.style.backgroundImage = `url(${SHEET.tracks[t.team]})`;
+    const trackFrame = (t.vert ? 2 : 0) + t.track;     // sheet frames 0-1: horizontal, 2-3: vertical or diagonal
+    t.tracks.style.backgroundPosition = `calc(var(--px) * ${-16 * trackFrame}px) 0`;
+    t.tracks.style.transform = t.faceLeft ? 'scaleX(-1)' : '';
+    t.turret.style.backgroundImage = `url(${SHEET.turret[t.team]})`;
+    t.turret.style.backgroundPosition = `0 calc(var(--px) * ${-16 * frame}px)`;
+    t.turret.style.transform = mirror ? 'scaleX(-1)' : '';
+    t.el.dataset.track = trackFrame; t.el.dataset.turret = frame; t.el.dataset.aim = t.aim;
+  }
+
+  // the tracks only roll while the tank is moving (or trying to)
+  function runTracks(t) {
+    clearInterval(t.trackTimer);
+    let n = 0;
+    t.trackTimer = setInterval(() => {
+      n++;
+      if (n >= LOOP_TICKS) { clearInterval(t.trackTimer); t.track = 0; }   // ends on the rest frame, exactly when the slide ends
+      else t.track = n % 2;                                                // the pair of frames just alternates
+      drawTank(t);
+    }, TRACK_MS);
+  }
+  // the barrel only recoils when a shot is fired
+  function runFire(t) {
+    clearInterval(t.fireTimer);
+    t.fire = 1; drawTank(t);
+    t.fireTimer = setInterval(() => {
+      t.fire = t.fire >= 3 ? 0 : t.fire + 1;
+      if (t.fire === 0) clearInterval(t.fireTimer);
+      drawTank(t);
+    }, FIRE_MS);
+  }
+
+  // where my tank is aiming: the direction of my last move or shot, or the shot being lined up now
+  // The hull (tracks) faces the way the tank last drove or tried to drive; the turret points at the
+  // last move or shot, or at the shot being lined up right now.
+  const isHoriz = (a) => a === 2 || a === 6;           // pure left / right (screen directions)
+  function aimInfo(s, myTurn) {
+    let aim = 0, faceLeft = false, vert = true;        // start: facing up
+    let prev = s.map.spawns[s.you];
+    for (const e of s.log) {
+      if (e.player !== s.you) continue;
+      if (e.action === 'move' || e.action === 'blocked') {
+        const to = e.action === 'move' ? e.at : e.bumpedAt;
+        const d = DIRS.findIndex(([dx, dy]) => dx === to[0] - prev[0] && dy === to[1] - prev[1]);
+        if (d >= 0) {
+          const a = screenIdx(d);
+          aim = a; vert = !isHoriz(a);
+          if (HORIZ[a]) faceLeft = HORIZ[a] < 0;
+        }
+      } else if (e.action === 'shoot') aim = screenIdx(e.dir);
+      prev = e.at;
+    }
+    if (mode === 'shoot' && myTurn && shootDir != null) aim = screenIdx(shootDir);   // turret only
+    return { aim, faceLeft, vert };
+  }
+
+  // slide: this tank glides between tiles. instant: jump there without gliding (first draw, resize, new game).
+  function placeTank(t, pos, T, px, slide, instant) {
+    const [c, r] = toScreen(pos);
+    const off = (T - 16 * px) / 2;
+    t.el.classList.remove('hidden');
+    if (instant || !slide) {
+      t.el.classList.remove('slide');
+      t.el.style.transform = `translate(${c * T + off}px, ${r * T + off}px)`;
+      void t.el.offsetWidth;                       // commit the jump before gliding is switched back on
+      if (slide) t.el.classList.add('slide');
+    } else {
+      t.el.classList.add('slide');
+      t.el.style.transform = `translate(${c * T + off}px, ${r * T + off}px)`;
+    }
+    t.px = px;
+    t.placed = true;
+  }
+  function hideTank(t) {
+    t.el.classList.add('hidden');
+    t.placed = false;
+    clearInterval(t.trackTimer); clearInterval(t.fireTimer);
+    t.track = 0; t.fire = 0;
+  }
+  function resetTanks() { hideTank(tanks.me); hideTank(tanks.opp); }
+
+  function updateTanks(s, fresh, myTurn, lastSeen) {
+    const me = s.you, opp = me === 1 ? 2 : 1;
+    const over = (s.phase === 'roundover' || s.phase === 'over') && s.final;
+    const px = boardPx;
+    const T = 16 * px;                                     // one tile = one sprite, exactly
+    const sig = T + '|' + px;
+    const still = reduceMotion();
+    const dead = (p) => !!over && s.reason === 'hit' && s.roundWinner !== p;
+
+    // my tank
+    const mt = tanks.me;
+    const a = aimInfo(s, myTurn);
+    Object.assign(mt, { team: me, aim: a.aim, faceLeft: a.faceLeft, vert: a.vert });
+    placeTank(mt, over ? s.final[me] : s.me.pos, T, px, !still, !mt.placed || mt.sig !== sig);
+    mt.sig = sig;
+    mt.el.classList.toggle('dead', dead(me));
+    drawTank(mt);
+    if (!still) {
+      for (const e of fresh) {
+        if (e.player !== me) continue;
+        if (e.action === 'move') runTracks(mt);
+        else if (e.action === 'blocked') runTracks(mt);
+        else if (e.action === 'shoot') runFire(mt);
+      }
+    }
+
+    // the opponent: a faded "last seen" tank, or the real one once the game is over
+    const ot = tanks.opp;
+    const pos = over ? s.final[opp] : lastSeen && lastSeen.pos;
+    if (!pos) { hideTank(ot); return; }
+    const ev = lastSeen && lastSeen.entry;
+    let aim = 4, faceLeft = false;                       // default: facing back towards you
+    if (ev && ev.action === 'shoot') { aim = screenIdx(ev.dir); if (HORIZ[aim]) faceLeft = HORIZ[aim] < 0; }
+    Object.assign(ot, { team: opp, aim, faceLeft, vert: !isHoriz(aim) });
+    ot.el.classList.toggle('ghost', !over);
+    ot.el.classList.toggle('dead', dead(opp));
+    placeTank(ot, pos, T, px, false, true);
+    drawTank(ot);
+    if (!still && ev && ev.action === 'shoot' && fresh.includes(ev)) runFire(ot);
+  }
+
+  /* ---------- shots: a 2x2 art-pixel square flying along the path, one art pixel at a time ---------- */
+  const SHOT_MS_PER_TILE = 90;
+  function fireProjectile(e, onEnd) {
+    if (reduceMotion()) { if (onEnd) onEnd(); return; }
+    const px = boardPx;
+    const [c, r] = toScreen(e.revealed);
+    const [vx, vy] = screenVec(DIRS[e.dir]);
+    const sx = c * 16 + 8, sy = r * 16 + 8;                       // the shooter's tile centre, in art pixels
+    const steps = 16 * e.path.length + (e.hit ? 0 : 8);           // a hit ends on the target; a miss ends at the obstacle or edge
+    const el = document.createElement('div');
+    el.className = 'proj';
+    el.style.cssText = `width:${2 * px}px;height:${2 * px}px;background:${color(e.player)};transform:translate(${(sx - 1) * px}px,${(sy - 1) * px}px)`;
+    $('boardWrap').appendChild(el);
+    const dur = (steps / 16) * SHOT_MS_PER_TILE, t0 = performance.now();
+    let done = false;
+    const finish = () => { if (done) return; done = true; el.remove(); if (onEnd) onEnd(); };
+    const frame = (now) => {
+      const k = Math.max(0, Math.min(steps, Math.round(((now - t0) / dur) * steps)));
+      el.style.transform = `translate(${(sx + vx * k - 1) * px}px,${(sy + vy * k - 1) * px}px)`;
+      if (k < steps) requestAnimationFrame(frame); else setTimeout(finish, 80);
+    };
+    requestAnimationFrame(frame);
+    setTimeout(finish, dur + 1500);                 // safety net, e.g. if the tab was in the background
+  }
+
+  // Put the board exactly on the screen's pixel grid. Otherwise, at display scaling such as 125%,
+  // tile edges fall between physical pixels and thin seams show between solid tiles.
+  function snapBoard() {
+    const w = $('boardWrap');
+    w.style.transform = '';
+    const r = w.getBoundingClientRect();
+    if (!r.width) return;
+    const dpr = window.devicePixelRatio || 1;
+    const dx = Math.round(r.left * dpr) / dpr - r.left, dy = Math.round(r.top * dpr) / dpr - r.top;
+    if (Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6) w.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+
+  window.addEventListener('resize', () => { layout(); if (state) render(); });
+
+  function render() {
+    const s = state;
+    if (!s) return;
+    const me = s.you, opp = me === 1 ? 2 : 1;
+    const green = greenSet(), blue = blueSet();
+    const myTurn = s.phase === 'playing' && s.turn === me;
+    const ended = s.phase === 'roundover' || s.phase === 'over';      // both tanks are on show
+    const moveSet = new Set(s.moves.map(([x, y]) => x + ',' + y));
+    const focus = focusIndexes();
+
+    const animateFrom = animatedUpTo;
+    const fresh = s.log.filter((e) => e.n > animateFrom);
+    // a tree that has just been shot stays on the board until the shot arrives
+    if (!reduceMotion()) for (const e of fresh) if (e.action === 'shoot' && e.destroyed) holdTrees.add(e.destroyed[0] + ',' + e.destroyed[1]);
+
+    // the enemy's revealed tank is only on show for one turn: the turn right after it gave itself away
+    let lastSeen = null;
+    const lastE = s.log[s.log.length - 1];
+    if (lastE && lastE.player === opp && lastE.revealed) lastSeen = { pos: lastE.revealed, entry: lastE };
+
+    // ----- tiles
+    // see-through coloured squares: where you bumped into the enemy, and the line you are aiming along
+    const rgba = (p, a) => (p === 1 ? `rgba(25,168,163,${a})` : `rgba(229,88,58,${a})`);
+    const squares = new Map();
+    for (const i of focus) {
+      const e = s.log[i];
+      if (e.player === me && e.action === 'blocked') squares.set(e.bumpedAt[0] + ',' + e.bumpedAt[1], rgba(opp, 0.4));
+    }
+    if (mode === 'shoot' && myTurn && shootDir != null) {
+      for (const [qx, qy] of localTrace(s.me.pos, shootDir)) squares.set(qx + ',' + qy, rgba(me, 0.22));
+    }
+
+    const grid = $('grid');
+    grid.textContent = '';
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const x = flipped() ? 7 - c : c;
+        const y = flipped() ? r : 7 - r;
+        const key = x + ',' + y;
+        const t = document.createElement('div');
+        t.className = 'tile';
+        t.dataset.x = x; t.dataset.y = y;
+        const isTree = green.has(key) || holdTrees.has(key), isBlue = blue.has(key);
+        if (isTree) t.classList.add('obs', 'tree', 'art');      // trees; every other tile is plain black
+        else if (isBlue) t.classList.add('obs', 'blue');        // solid blue tile
+        if (squares.has(key)) { t.classList.add('sq'); t.style.setProperty('--sq', squares.get(key)); }
+        if (mode === 'move' && myTurn && moveSet.has(key)) t.classList.add('target');
+        if (mode === 'mark' && !green.has(key) && !blue.has(key)) t.classList.add('markable');
+        if (mode === 'shoot' && myTurn) t.classList.add('ray');
+        if (marks[key]) {                                        // a marked tile: a see-through white tank
+          const mk = makeTank(t);
+          mk.el.classList.remove('hidden'); mk.el.classList.add('mk');
+          Object.assign(mk, { team: 3, aim: 4, vert: true, px: boardPx });
+          drawTank(mk);
+        }
+        grid.appendChild(t);
+      }
+    }
+
+    // ----- rank and file labels (outside the board, so they never cover the sprites)
+    const ranks = $('ranks'), files = $('files');
+    ranks.textContent = ''; files.textContent = '';
+    for (let i = 0; i < 8; i++) {
+      const rk = document.createElement('span'); rk.textContent = flipped() ? i + 1 : 8 - i; ranks.appendChild(rk);
+      const fl = document.createElement('span'); fl.textContent = FILES[flipped() ? 7 - i : i]; files.appendChild(fl);
+    }
+
+    updateTanks(s, fresh, myTurn, lastSeen);
+    for (const e of fresh) {
+      if (e.action !== 'shoot') continue;
+      const k = e.destroyed ? e.destroyed[0] + ',' + e.destroyed[1] : null;
+      fireProjectile(e, k && holdTrees.has(k) ? () => { holdTrees.delete(k); if (state) render(); } : null);
+    }
+    animatedUpTo = s.log.length - 1;
+    snapBoard();
+
+    // ----- bars, status
+    $('topBar').querySelector('.dot').className = 'dot p' + opp;
+    $('botBar').querySelector('.dot').className = 'dot p' + me;
+    $('topName').textContent = `Opponent (Player ${opp})`;
+    $('botName').textContent = `You (Player ${me})`;
+    $('topOnline').textContent = s.opponentSeated ? (s.opponentOnline ? 'online' : 'disconnected') : '';
+    $('roundTag').textContent = s.phase === 'playing' ? `Turn ${s.turnNo}` : '';
+    $('match').textContent = s.phase === 'waiting' ? '' : `Round ${s.round} of ${s.rounds}  \u00B7  You ${s.score.you} \u2013 ${s.score.opp} Opponent`;
+
+    let line = '', sub = '';
+    const final = `${s.score.you}\u2013${s.score.opp}`;
+    if (s.phase === 'waiting') { line = 'Waiting for your opponent to join'; sub = 'Send them the link below.'; }
+    else if (s.phase === 'roundover') {
+      const won = s.roundWinner === me;
+      line = won ? `You won round ${s.round}` : `You lost round ${s.round}`;
+      sub = (won ? 'Your shot hit your opponent.' : "You were hit by your opponent's shot.") + ` Score ${final}. ` +
+        (s.nextStarter === me ? 'You start the next round.' : 'Your opponent starts the next round.') + ' Both tanks are shown on the board.';
+    } else if (s.phase === 'over') {
+      const won = s.matchWinner === me;
+      line = won ? 'You won the match' : 'You lost the match';
+      sub = s.reason === 'resignation' ? (won ? 'Your opponent resigned.' : 'You resigned.') : `Final score ${final}.`;
+      sub += ' Both tanks are shown on the board.';
+    } else if (myTurn) {
+      line = 'Your turn';
+      sub = s.me.still >= 1 ? 'You stayed still last turn. Staying still again will reveal your position.' : 'Move, shoot, or stay still.';
+    } else { line = "Opponent's turn"; sub = 'Waiting for their move.'; }
+    if (s.opponentSeated && !s.opponentOnline && !ended) sub += ' Your opponent is disconnected.';
+    const st = $('status');
+    st.textContent = line;
+    if (sub) { const sm = document.createElement('small'); sm.textContent = sub; st.appendChild(sm); }
+
+    $('invite').classList.toggle('hidden', s.opponentSeated);
+    if (!s.opponentSeated) $('inviteUrl').textContent = location.origin + '/?g=' + s.room;
+
+    // ----- controls
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    const hints = {
+      move: myTurn ? 'Click a highlighted tile to move there.' : 'Wait for your turn to move.',
+      shoot: myTurn ? 'Choose a direction, then fire. Firing reveals your position.' : 'Wait for your turn to shoot.',
+      mark: 'Click a tile to mark a suspected enemy position, click it again to remove the mark. Marks are private.',
+    };
+    $('hint').textContent = hints[mode];
+
+    const showShoot = mode === 'shoot' && s.phase === 'playing';
+    $('shootPanel').classList.toggle('hidden', !showShoot);
+    if (showShoot) buildCompass(myTurn);
+    $('fireBtn').disabled = !(myTurn && shootDir != null);
+    $('fireBtn').textContent = shootDir != null ? `Fire ${DNAME[shootDir]}` : 'Fire';
+
+    $('stayBtn').classList.toggle('hidden', ended || s.phase === 'waiting');
+    $('stayBtn').disabled = !myTurn;
+    $('resignBtn').classList.toggle('hidden', s.phase !== 'playing');
+    $('nextBtn').classList.toggle('hidden', s.phase !== 'roundover');
+    $('nextBtn').disabled = s.readyVote;
+    $('nextBtn').textContent = s.readyVote ? 'Waiting for opponent' : s.readyOpp ? 'Opponent is ready: start round ' + (s.round + 1) : `Start round ${s.round + 1}`;
+    $('rematchBtn').classList.toggle('hidden', s.phase !== 'over');
+    $('newBtn').classList.toggle('hidden', s.phase !== 'over');
+    $('rematchBtn').disabled = s.rematchVote;
+    $('rematchBtn').textContent = s.rematchVote ? 'Waiting for opponent' : s.rematchOpp ? 'Accept rematch' : 'Rematch';
+
+    // ----- caption
+    $('caption').textContent = s.log.length === 0 ? '' : selLog != null
+      ? `Showing turn ${s.log[selLog].turnNo}. Click the row again to go back to the latest turns.`
+      : 'Showing the latest turns. Click a row in the log to see an earlier one.';
+
+    // ----- log (newest first)
+    const log = $('log');
+    log.textContent = '';
+    for (let i = s.log.length - 1; i >= 0; i--) {
+      const e = s.log[i];
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'row';
+      row.dataset.i = i;
+      row.setAttribute('aria-pressed', String(selLog === i));
+      const mine = e.player === me;
+      const rd = document.createElement('span'); rd.className = 'rd'; rd.textContent = 'T' + e.turnNo;
+      const body = document.createElement('span');
+      const tag = document.createElement('span'); tag.className = 'tag p' + e.player; tag.textContent = mine ? 'You' : 'Opponent';
+      body.append(tag, ' ' + entryText(e));
+      if (e.revealed) {
+        const seen = document.createElement('span');
+        seen.className = 'seen';
+        seen.textContent = mine ? `revealed at ${sq(e.revealed)}` : `seen at ${sq(e.revealed)}`;
+        body.append(' ', seen);
+      }
+      row.append(rd, body);
+      log.appendChild(row);
+    }
+  }
+
+  function buildCompass(myTurn) {
+    const box = $('compass');
+    box.textContent = '';
+    // visual order, top row to bottom row, as seen on screen
+    const order = [7, 0, 1, 6, null, 2, 5, 4, 3];
+    const flip = flipped();
+    for (const d of order) {
+      if (d == null) {
+        const mid = document.createElement('div');
+        mid.className = 'mid';
+        const ic = makeTank(mid);
+        ic.el.classList.remove('hidden');
+        ic.el.classList.add('icon');
+        const a = aimInfo(state, myTurn);
+        Object.assign(ic, { team: state.you, aim: a.aim, faceLeft: a.faceLeft, vert: a.vert, px: 2 });
+        drawTank(ic);
+        box.appendChild(mid);
+        continue;
+      }
+      // when the board is rotated, a screen-up arrow means world-south, so remap
+      const world = flip ? (d + 4) % 8 : d;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn';
+      b.dataset.dir = world;
+      b.textContent = ARROW[d];
+      b.setAttribute('aria-label', 'Shoot ' + DNAME[world]);
+      b.setAttribute('aria-pressed', String(shootDir === world));
+      b.disabled = !myTurn;
+      box.appendChild(b);
+    }
+  }
+
+  /* ---------- interaction ---------- */
+  function toggleMark(x, y) {
+    const key = x + ',' + y;
+    if (greenSet().has(key) || blueSet().has(key)) return;
+    if (marks[key]) delete marks[key]; else marks[key] = 1;
+    store.set(markKey, JSON.stringify(marks));
+    render();
+  }
+
+  $('grid').addEventListener('click', (e) => {
+    const t = e.target.closest('.tile');
+    if (!t || !state) return;
+    const x = Number(t.dataset.x), y = Number(t.dataset.y);
+    const myTurn = state.phase === 'playing' && state.turn === state.you;
+    if (mode === 'mark') return toggleMark(x, y);
+    if (!myTurn) return;
+    if (mode === 'move') {
+      if (state.moves.some(([mx, my]) => mx === x && my === y)) act('move', { x, y });
+    } else if (mode === 'shoot') {
+      const dx = x - state.me.pos[0], dy = y - state.me.pos[1];
+      if ((dx || dy) && (dx === 0 || dy === 0 || Math.abs(dx) === Math.abs(dy))) {
+        const vec = [Math.sign(dx), Math.sign(dy)];
+        shootDir = DIRS.findIndex(([a, b]) => a === vec[0] && b === vec[1]);
+        render();
+      }
+    }
+  });
+  $('grid').addEventListener('contextmenu', (e) => {
+    const t = e.target.closest('.tile');
+    if (!t || !state) return;
+    e.preventDefault();
+    toggleMark(Number(t.dataset.x), Number(t.dataset.y));
+  });
+
+  document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+    mode = b.dataset.mode;
+    if (mode !== 'shoot') shootDir = null;
+    render();
+  }));
+  $('compass').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-dir]');
+    if (!b || b.disabled) return;
+    const d = Number(b.dataset.dir);
+    shootDir = shootDir === d ? null : d;
+    render();
+  });
+  $('fireBtn').onclick = () => {
+    if (shootDir == null) return;
+    act('shoot', { dir: shootDir });
+    shootDir = null; mode = 'move';
+  };
+  $('stayBtn').onclick = () => act('stay');
+  $('log').addEventListener('click', (e) => {
+    const row = e.target.closest('.row');
+    if (!row) return;
+    const i = Number(row.dataset.i);
+    selLog = selLog === i ? null : i;
+    render();
+    if (selLog != null && state.log[selLog].action === 'shoot') fireProjectile(state.log[selLog]);
+  });
+  $('resignBtn').onclick = () => { if (confirm('Resign the whole match?')) act('resign'); };
+  $('nextBtn').onclick = () => act('next');
+  $('rematchBtn').onclick = () => act('rematch');
+  $('newBtn').onclick = () => {
+    wantReconnect = false;
+    if (ws) ws.close();
+    roomId = null; state = null; markKey = null;
+    history.replaceState(null, '', location.pathname);
+    show('lobby');
+  };
+  $('copyBtn').onclick = async () => {
+    const b = $('copyBtn');
+    try { await navigator.clipboard.writeText($('inviteUrl').textContent); b.textContent = 'Link copied'; }
+    catch {
+      const range = document.createRange(); range.selectNodeContents($('inviteUrl'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      b.textContent = 'Press copy on the selected link';
+    }
+    setTimeout(() => (b.textContent = 'Copy link'), 1800);
+  };
+
+  // lobby
+  $('seatSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    seatChoice = b.dataset.v;
+    $('seatSeg').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  });
+  $('createBtn').onclick = () => {
+    $('lobbyErr').classList.add('hidden');
+    pendingCreate = true;
+    wantReconnect = true;
+    if (ws && ws.readyState <= 1) { ws.onclose = null; ws.close(); }
+    connect();
+  };
+
+  /* ---------- start ---------- */
+  if (roomId) { show('game'); connect(); } else show('lobby');
+})();
+</script>
+</body>
+</html>
